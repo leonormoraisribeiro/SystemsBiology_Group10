@@ -8,12 +8,10 @@ editor: visual
 
 ### 1. Load Libraries, DEXSeq Results, and Gene Annotations
 
-Load the required R packages for data manipulation (`tidyverse`), functional enrichment analysis (`fgsea`, `msigdbr`), and visualization, and create the output directory (`results/CrossDataset_DEXSeq`).
+Load the required R packages for data manipulation (`tidyverse`) and create the output directory (`results/CrossDataset_DEXSeq`).
 
 ```{r}
 library(tidyverse) 
-library(fgsea) 
-library(msigdbr)
 
 comp_out_dir <- file.path("results", "CrossDataset_DEXSeq") 
 dir.create(comp_out_dir, recursive = TRUE, showWarnings = FALSE)
@@ -129,14 +127,15 @@ common_gene_universe <- intersect(all_genes_173955$gene_id, all_genes_67333$gene
 sig17_in_univ <- intersect(sig_genes_173955$gene_id, common_gene_universe)
 sig67_in_univ <- intersect(sig_genes_67333$gene_id, common_gene_universe)
 
-n_both      <- length(intersect(sig17_in_univ, sig67_in_univ))
-n_17_only   <- length(setdiff(sig17_in_univ, sig67_in_univ))
-n_67_only   <- length(setdiff(sig67_in_univ, sig17_in_univ))
-n_neither   <- length(setdiff(common_gene_universe, union(sig17_in_univ, sig67_in_univ)))
+n_both    <- length(intersect(sig17_in_univ, sig67_in_univ))
+n_17_only <- length(setdiff(sig17_in_univ, sig67_in_univ))
+n_67_only <- length(setdiff(sig67_in_univ, sig17_in_univ))
+n_neither <- length(setdiff(common_gene_universe, union(sig17_in_univ, sig67_in_univ)))
 
 contingency_mat <- matrix(
   c(n_both, n_17_only, n_67_only, n_neither),
   nrow = 2,
+  byrow = TRUE,
   dimnames = list(
     GSE173955 = c("Significant", "Not Significant"),
     GSE67333  = c("Significant", "Not Significant")
