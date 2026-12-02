@@ -25,7 +25,7 @@ Preparing Metadata
 ```{r}
 # Loading cleaned metadata
 sample_metadata_GSE67333 <- read.csv(
-  "data/metadata/GSE67333_metadata_clean.csv"
+  "../data/metadata/GSE67333_metadata_clean.csv"
 )
 
 # Matching metadata order to gene counts
@@ -106,7 +106,7 @@ Saving Results
 
 ```{r}
 # Creating folder for results
-out_dir_GSE67333 <- file.path("results", "DESeq2GSE67333")
+out_dir_GSE67333 <- file.path("../results", "DESeq2GSE67333")
 
 dir.create(
   out_dir_GSE67333,
@@ -250,7 +250,7 @@ Saving Results
 
 ```{r}
 # Creating folder for results
-out_dir_GSE67333_age_sex <- file.path("results", "DESeq2GSE67333_age_sex")
+out_dir_GSE67333_age_sex <- file.path("../results", "DESeq2GSE67333_age_sex")
 
 dir.create(
   out_dir_GSE67333_age_sex,

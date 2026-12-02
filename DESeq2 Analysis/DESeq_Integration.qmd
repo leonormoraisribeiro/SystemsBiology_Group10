@@ -14,15 +14,15 @@ library(tidyverse)
 
 # Loading age-and-sex-adjusted DESeq2 results
 deseq2Results_GSE173955 <- read.csv(
-  "results/DESeq2GSE173955_age_sex/DESeq2_age_sex_all_genes.csv")
+  "../results/DESeq2GSE173955_age_sex/DESeq2_age_sex_all_genes.csv")
 deseq2Results_GSE67333 <- read.csv(
-  "results/DESeq2GSE67333_age_sex/DESeq2_age_sex_all_genes.csv")
+  "../results/DESeq2GSE67333_age_sex/DESeq2_age_sex_all_genes.csv")
 
 # Loading unadjusted DESeq2 results
 deseq2Results_GSE173955_unadjusted <- read.csv(
-  "results/DESeq2GSE173955/DESeq2_all_genes.csv")
+  "../results/DESeq2GSE173955/DESeq2_all_genes.csv")
 deseq2Results_GSE67333_unadjusted <- read.csv(
-  "results/DESeq2GSE67333/DESeq2_all_genes.csv")
+  "../results/DESeq2GSE67333/DESeq2_all_genes.csv")
 ```
 
 ### For Analysis with Confounders
@@ -96,7 +96,7 @@ Saving results
 
 ```{r}
 # Saving shared significant genes
-out_dir <- file.path("results", "CrossDataset_DESeq2")
+out_dir <- file.path("../results", "CrossDataset_DESeq2")
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
 write.csv(
@@ -186,7 +186,7 @@ Saving Results
 
 ```{r}
 # Saving shared significant genes
-out_dir <- file.path("results", "CrossDataset_DESeq2")
+out_dir <- file.path("../results", "CrossDataset_DESeq2")
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
 write.csv(

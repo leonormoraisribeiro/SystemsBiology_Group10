@@ -25,7 +25,7 @@ gene_counts_GSE173955 <- extractGeneCountMatrixFromIsoCounts(isoform_counts_GSE1
 ```{r}
 # Loading cleaned metadata
 sample_metadata_GSE173955 <- read.csv(
-  "data/metadata/GSE173955_metadata_clean.csv"
+  "../data/metadata/GSE173955_metadata_clean.csv"
 )
 
 # Matching metadata order to gene counts
@@ -108,7 +108,7 @@ Saving Results
 
 ```{r}
 # Creating folder for results
-out_dir_GSE173955 <- file.path("results", "DESeq2GSE173955")
+out_dir_GSE173955 <- file.path("../results", "DESeq2GSE173955")
 
 dir.create(
   out_dir_GSE173955,
@@ -251,7 +251,7 @@ Saving Results
 
 ```{r}
 # Creating folder for results
-out_dir_GSE173955_age_sex <- file.path("results", "DESeq2GSE173955_age_sex")
+out_dir_GSE173955_age_sex <- file.path("../results", "DESeq2GSE173955_age_sex")
 
 dir.create(
   out_dir_GSE173955_age_sex,
@@ -392,7 +392,7 @@ Saving Results
 
 ```{r}
 # Creating folder for results
-out_dir_GSE173955_age <- file.path("results", "DESeq2GSE173955_age")
+out_dir_GSE173955_age <- file.path("../results", "DESeq2GSE173955_age")
 
 dir.create(
   out_dir_GSE173955_age,
