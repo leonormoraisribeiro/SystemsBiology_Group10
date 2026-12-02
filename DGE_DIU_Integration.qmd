@@ -1,0 +1,190 @@
+---
+title: "DGE & DIU Integration: DESeq2 vs. DEXSeq"
+format: html
+editor: visual
+---
+
+## Integration of DESeq2 (DGE) and DEXSeq (DIU)
+
+### 1. Load Results and Build Combined Table
+
+Load the required packages and import the age- and sex-adjusted `DESeq2` results alongside the collapsed gene-level `DEXSeq` results for both cohorts (`GSE173955` and `GSE67333`).
+
+```{r}
+library(tidyverse)
+library(VennDiagram)
+library(grid)
+
+# Suppress VennDiagram log files
+try(futile.logger::flog.threshold(futile.logger::ERROR, name = "VennDiagramLogger"), silent = TRUE)
+
+out_dir <- file.path("results", "DGE_DIU_Integration")
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+# Load DESeq2 (age + sex adjusted) and DEXSeq (gene-level) results
+deseq_173955  <- readr::read_csv("results/DESeq2GSE173955_age_sex/DESeq2_age_sex_all_genes.csv", show_col_types = FALSE)
+deseq_67333   <- readr::read_csv("results/DESeq2GSE67333_age_sex/DESeq2_age_sex_all_genes.csv", show_col_types = FALSE)
+dexseq_173955 <- readr::read_csv("results/DEXSeqGSE173955/DEXSeq_all_genes_GSE173955.csv", show_col_types = FALSE)
+dexseq_67333  <- readr::read_csv("results/DEXSeqGSE67333/DEXSeq_all_genes_GSE67333.csv", show_col_types = FALSE)
+
+# Load gene symbols
+tx_info <- readr::read_rds("/home/projects/22140/exam_data/Homo_sapiens.GRCh38.107.chr_patch_hapl_scaff_tx_info.Rds")
+sym_col <- intersect(c("gene_name", "external_gene_name", "symbol", "hgnc_symbol"), colnames(tx_info))[1]
+
+gene_annot <- tx_info |>
+  dplyr::select(gene_id, gene_symbol = dplyr::all_of(sym_col)) |>
+  dplyr::filter(!is.na(gene_symbol), gene_symbol != "") |>
+  dplyr::distinct(gene_id, .keep_all = TRUE)
+
+# Combine all 4 analyses into a single master results table
+combined_results <- gene_annot |>
+  dplyr::full_join(
+    deseq_173955 |> dplyr::transmute(gene_id, DGE_173955_lfc = log2FoldChange, DGE_173955_padj = padj, DGE_173955_sig = !is.na(padj) & padj < 0.05),
+    by = "gene_id"
+  ) |>
+  dplyr::full_join(
+    dexseq_173955 |> dplyr::transmute(gene_id, lead_iso_173955 = isoform_id, DIU_173955_lfc = log2FC, DIU_173955_padj = padj, DIU_173955_sig = !is.na(padj) & padj < 0.05),
+    by = "gene_id"
+  ) |>
+  dplyr::full_join(
+    deseq_67333 |> dplyr::transmute(gene_id, DGE_67333_lfc = log2FoldChange, DGE_67333_padj = padj, DGE_67333_sig = !is.na(padj) & padj < 0.05),
+    by = "gene_id"
+  ) |>
+  dplyr::full_join(
+    dexseq_67333 |> dplyr::transmute(gene_id, lead_iso_67333 = isoform_id, DIU_67333_lfc = log2FC, DIU_67333_padj = padj, DIU_67333_sig = !is.na(padj) & padj < 0.05),
+    by = "gene_id"
+  ) |>
+  dplyr::mutate(
+    dplyr::across(dplyr::ends_with("_sig"), ~ tidyr::replace_na(.x, FALSE)),
+    n_sig_analyses = DGE_173955_sig + DIU_173955_sig + DGE_67333_sig + DIU_67333_sig
+  ) |>
+  dplyr::filter(n_sig_analyses > 0) |>
+  dplyr::arrange(dplyr::desc(n_sig_analyses), gene_symbol)
+
+# Save single combined file with all significant genes across methods and cohorts
+readr::write_csv(combined_results, file.path(out_dir, "combined_DGE_DIU_results.csv"))
+cat("Total genes significant in at least one analysis:", nrow(combined_results), "\n")
+```
+
+### 2. GSE173955: DESeq2 (DGE) vs. DEXSeq (DIU)
+
+Evaluate the gene-level overlap between differential expression (`DESeq2`) and differential isoform usage (`DEXSeq`) within the common tested multi-isoform gene universe of **GSE173955** using a one-sided Fisher's exact test and a pairwise Venn diagram.
+
+```{r}
+univ_173955 <- intersect(deseq_173955$gene_id, dexseq_173955$gene_id)
+
+both_173955 <- tibble::tibble(gene_id = univ_173955) |>
+  dplyr::mutate(
+    DESeq2 = gene_id %in% deseq_173955$gene_id[!is.na(deseq_173955$padj) & deseq_173955$padj < 0.05],
+    DEXSeq = gene_id %in% dexseq_173955$gene_id[!is.na(dexseq_173955$padj) & dexseq_173955$padj < 0.05]
+  )
+
+tab_173955 <- table(DESeq2 = both_173955$DESeq2, DEXSeq = both_173955$DEXSeq)
+tab_173955
+fisher.test(tab_173955, alternative = "greater")
+
+# Pairwise Venn diagram for GSE173955
+dge_17_set <- both_173955$gene_id[both_173955$DESeq2]
+diu_17_set <- both_173955$gene_id[both_173955$DEXSeq]
+
+v_17 <- venn.diagram(
+  x = list("DESeq2 (DGE)" = dge_17_set, "DEXSeq (DIU)" = diu_17_set),
+  filename = NULL,
+  fill = c("#56B4E9", "#E69F00"),
+  alpha = 0.5,
+  lty = "blank",
+  cex = 1.3,
+  cat.cex = 1.2,
+  margin = 0.08,
+  main = "GSE173955: DESeq2 vs. DEXSeq (FDR < 0.05)"
+)
+grid.newpage(); grid.draw(v_17)
+
+png(file.path(out_dir, "venn_GSE173955_DGE_vs_DIU.png"), width = 6, height = 5, units = "in", res = 300, type = "cairo")
+grid.newpage(); grid.draw(v_17)
+dev.off()
+
+# Show genes significant in BOTH DESeq2 and DEXSeq in GSE173955
+combined_results |>
+  dplyr::filter(DGE_173955_sig & DIU_173955_sig) |>
+  dplyr::select(gene_id, gene_symbol, DGE_173955_lfc, DGE_173955_padj, DIU_173955_lfc, DIU_173955_padj)
+```
+
+### 3. GSE67333: DESeq2 (DGE) vs. DEXSeq (DIU)
+
+Repeat the exact same comparison within the common tested multi-isoform gene universe of **GSE67333**.
+
+```{r}
+univ_67333 <- intersect(deseq_67333$gene_id, dexseq_67333$gene_id)
+
+both_67333 <- tibble::tibble(gene_id = univ_67333) |>
+  dplyr::mutate(
+    DESeq2 = gene_id %in% deseq_67333$gene_id[!is.na(deseq_67333$padj) & deseq_67333$padj < 0.05],
+    DEXSeq = gene_id %in% dexseq_67333$gene_id[!is.na(dexseq_67333$padj) & dexseq_67333$padj < 0.05]
+  )
+
+tab_67333 <- table(DESeq2 = both_67333$DESeq2, DEXSeq = both_67333$DEXSeq)
+tab_67333
+fisher.test(tab_67333, alternative = "greater")
+
+# Pairwise Venn diagram for GSE67333
+dge_67_set <- both_67333$gene_id[both_67333$DESeq2]
+diu_67_set <- both_67333$gene_id[both_67333$DEXSeq]
+
+v_67 <- venn.diagram(
+  x = list("DESeq2 (DGE)" = dge_67_set, "DEXSeq (DIU)" = diu_67_set),
+  filename = NULL,
+  fill = c("#56B4E9", "#E69F00"),
+  alpha = 0.5,
+  lty = "blank",
+  cex = 1.3,
+  cat.cex = 1.2,
+  margin = 0.08,
+  main = "GSE67333: DESeq2 vs. DEXSeq (FDR < 0.05)"
+)
+grid.newpage(); grid.draw(v_67)
+
+png(file.path(out_dir, "venn_GSE67333_DGE_vs_DIU.png"), width = 6, height = 5, units = "in", res = 300, type = "cairo")
+grid.newpage(); grid.draw(v_67)
+dev.off()
+
+# Show genes significant in BOTH DESeq2 and DEXSeq in GSE67333
+combined_results |>
+  dplyr::filter(DGE_67333_sig & DIU_67333_sig) |>
+  dplyr::select(gene_id, gene_symbol, DGE_67333_lfc, DGE_67333_padj, DIU_67333_lfc, DIU_67333_padj)
+```
+
+### 4. Combined 4-Way Venn Diagram (All 4 Analyses Together)
+
+Visualize the global intersection across all four sets simultaneously (`DESeq2 GSE173955`, `DEXSeq GSE173955`, `DESeq2 GSE67333`, and `DEXSeq GSE67333`) and inspect the top multi-hit genes.
+
+```{r}
+all_four_sets <- list(
+  "DESeq2\nGSE173955" = combined_results$gene_id[combined_results$DGE_173955_sig],
+  "DEXSeq\nGSE173955" = combined_results$gene_id[combined_results$DIU_173955_sig],
+  "DESeq2\nGSE67333"  = combined_results$gene_id[combined_results$DGE_67333_sig],
+  "DEXSeq\nGSE67333"  = combined_results$gene_id[combined_results$DIU_67333_sig]
+)
+
+v_all4 <- venn.diagram(
+  x = all_four_sets,
+  filename = NULL,
+  fill = c("#56B4E9", "#0072B2", "#E69F00", "#D55E00"),
+  alpha = 0.45,
+  lty = "blank",
+  cex = 1.1,
+  cat.cex = 1.0,
+  margin = 0.1,
+  main = "Combined Overlap: DESeq2 & DEXSeq Across Both Cohorts (FDR < 0.05)"
+)
+grid.newpage(); grid.draw(v_all4)
+
+png(file.path(out_dir, "venn_4way_all_results.png"), width = 7.5, height = 6, units = "in", res = 300, type = "cairo")
+grid.newpage(); grid.draw(v_all4)
+dev.off()
+
+# Inspect genes significant in 2 or more analyses
+combined_results |>
+  dplyr::filter(n_sig_analyses >= 2) |>
+  dplyr::select(gene_id, gene_symbol, n_sig_analyses, DGE_173955_sig, DIU_173955_sig, DGE_67333_sig, DIU_67333_sig)
+```
