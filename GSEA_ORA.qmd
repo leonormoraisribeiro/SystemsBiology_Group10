@@ -15,6 +15,7 @@ The aim of the Overrepresentation Analysis (ORA) is to determine whether specifi
 library(tidyverse)
 library(msigdbr)
 library(fgsea)
+library(tidyverse)
 
 # Setting the significance threshold at 5% FDR
 alpha <- 0.05
@@ -456,3 +457,247 @@ top10_CC_173955
 **ORA of the age- and sex-adjusted DESeq2** results revealed a strong immune-related enrichment pattern in **GSE173955.** Biological Process terms were mainly associated with T-cell and lymphocyte activation and proliferation, while Molecular Function enrichment highlighted T-cell receptor and signaling receptor binding. Cellular Component terms included the MHC protein complex, immunological synapse, and other membrane-associated structures. Together, these results suggest that immune-related, particularly T-cell-associated, functions are strongly overrepresented among the differentially expressed genes in this dataset.
 
 The two datasets did not show exactly the same enriched GO terms, but both showed signals related to immune functions and membrane-associated processes. This may mean that these changes are more consistently linked to Alzheimer’s disease across the two datasets.
+
+**Visualisation**
+
+**GSE67333**
+
+```{r}
+# Prepare the top significant GO terms for visualization
+plot_ora_67333 <- bind_rows(
+  sig_BP_67333 |> mutate(ontology = "BP"),
+  sig_MF_67333 |> mutate(ontology = "MF"),
+  sig_CC_67333 |> mutate(ontology = "CC")
+) |>
+  group_by(ontology) |>
+  slice_min(
+    order_by = padj,
+    n = 5,
+    with_ties = FALSE
+  ) |>
+  ungroup() |>
+  mutate(
+    pathway_label = pathway |>
+      str_remove("^GO(BP|MF|CC)_") |>
+      str_replace_all("_", " ") |>
+      str_wrap(width = 35),
+    significance = -log10(padj)
+  )
+
+# Create the bar plot
+ora_plot_67333 <- ggplot(
+  plot_ora_67333,
+  aes(
+    x = significance,
+    y = reorder(pathway_label, significance),
+    fill = ontology
+  )
+) +
+  geom_col(width = 0.6) +
+  facet_grid(
+    ontology ~ .,
+    scales = "free_y",
+    space = "free_y"
+  ) +
+  scale_fill_manual(values = c(
+  "BP" = "#2F5597",
+  "MF" = "#ED7D31",
+  "CC" = "#5B9BD5"
+
+  )) +
+  labs(
+    title = "GO-ORA – GSE67333 (DESeq2)",
+    x = "-log10(FDR)",
+    y = "GO term"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    strip.text = element_text(face = "bold")
+  )
+
+# Display the plot
+ora_plot_67333
+```
+
+**GSE173955**
+
+```{r}
+# Prepare the top significant GO terms for visualization
+plot_ora_173955 <- bind_rows(
+  sig_BP_173955 |> mutate(ontology = "BP"),
+  sig_MF_173955 |> mutate(ontology = "MF"),
+  sig_CC_173955 |> mutate(ontology = "CC")
+) |>
+  group_by(ontology) |>
+  slice_min(
+    order_by = padj,
+    n = 5,
+    with_ties = FALSE
+  ) |>
+  ungroup() |>
+  mutate(
+    pathway_label = pathway |>
+      str_remove("^GO(BP|MF|CC)_") |>
+      str_replace_all("_", " ") |>
+      str_wrap(width = 35),
+    significance = -log10(padj)
+  )
+
+# Create the bar plot
+ora_plot_173955 <- ggplot(
+  plot_ora_173955,
+  aes(
+    x = significance,
+    y = reorder(pathway_label, significance),
+    fill = ontology
+  )
+) +
+  geom_col(width = 0.6) +
+  facet_grid(
+    ontology ~ .,
+    scales = "free_y",
+    space = "free_y"
+  ) +
+  scale_fill_manual(values = c(
+  "BP" = "#2F5597",
+  "MF" = "#ED7D31",
+  "CC" = "#5B9BD5"
+  )) +
+  labs(
+    title = "GO-ORA – GSE173955 (DESeq2)",
+    x = "-log10(FDR)",
+    y = "GO term"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    strip.text = element_text(face = "bold")
+  )
+
+# Display the plot
+ora_plot_173955
+```
+
+**We performed Overrepresentation Analysis using `fora()` on the significant genes. The results were separated into Biological Process, Molecular Function and Cellular Component. For visualization, I selected up to the five most significant terms in each ontology based on the FDR-adjusted p-value.**
+
+**Each bar represents a significantly enriched GO term. The x-axis shows −log10(FDR), so longer bars correspond to smaller adjusted p-values and therefore stronger statistical evidence for enrichment.**
+
+**Overall, the two datasets showed different functional enrichment patterns. GSE67333 was more strongly associated with membrane and mitochondrial-related components, whereas GSE173955 showed a predominantly immune and T-cell-related enrichment pattern.**
+
+Exporting Results
+
+```{r}
+# Creating folder for ORA results
+out_dir_ORA <- file.path("results", "ORA")
+
+dir.create(
+  out_dir_ORA,
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+
+# -----------------------------
+# GSE67333 - All ORA results
+# -----------------------------
+
+ora_all_67333 <- bind_rows(
+  BP = ora_BP_67333,
+  MF = ora_MF_67333,
+  CC = ora_CC_67333,
+  .id = "GO_category"
+)
+
+ora_all_67333_csv <- ora_all_67333 |>
+  mutate(
+    overlapGenes = vapply(
+      overlapGenes,
+      function(x) paste(x, collapse = ";"),
+      character(1)
+    )
+  )
+
+write.csv(
+  ora_all_67333_csv,
+  file.path(out_dir_ORA, "GSE67333_GO_ORA_all_results.csv"),
+  row.names = FALSE
+)
+
+# -----------------------------
+# GSE67333 - Significant results
+# -----------------------------
+
+ora_sig_67333 <- bind_rows(
+  BP = sig_BP_67333,
+  MF = sig_MF_67333,
+  CC = sig_CC_67333,
+  .id = "GO_category"
+)
+
+ora_sig_67333_csv <- ora_sig_67333 |>
+  mutate(
+    overlapGenes = vapply(
+      overlapGenes,
+      function(x) paste(x, collapse = ";"),
+      character(1)
+    )
+  )
+
+write.csv(
+  ora_sig_67333_csv,
+  file.path(out_dir_ORA, "GSE67333_GO_ORA_significant_results.csv"),
+  row.names = FALSE
+)
+
+# -----------------------------
+# GSE173955 - All ORA results
+# -----------------------------
+
+ora_all_173955 <- bind_rows(
+  BP = ora_BP_173955,
+  MF = ora_MF_173955,
+  CC = ora_CC_173955,
+  .id = "GO_category"
+)
+
+ora_all_173955_csv <- ora_all_173955 |>
+  mutate(
+    overlapGenes = vapply(
+      overlapGenes,
+      function(x) paste(x, collapse = ";"),
+      character(1)
+    )
+  )
+
+write.csv(
+  ora_all_173955_csv,
+  file.path(out_dir_ORA, "GSE173955_GO_ORA_all_results.csv"),
+  row.names = FALSE
+)
+
+# -----------------------------
+# GSE173955 - Significant results
+# -----------------------------
+
+ora_sig_173955 <- bind_rows(
+  BP = sig_BP_173955,
+  MF = sig_MF_173955,
+  CC = sig_CC_173955,
+  .id = "GO_category"
+)
+
+ora_sig_173955_csv <- ora_sig_173955 |>
+  mutate(
+    overlapGenes = vapply(
+      overlapGenes,
+      function(x) paste(x, collapse = ";"),
+      character(1)
+    )
+  )
+
+write.csv(
+  ora_sig_173955_csv,
+  file.path(out_dir_ORA, "GSE173955_GO_ORA_significant_results.csv"),
+  row.names = FALSE
+)
+```
