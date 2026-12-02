@@ -11,7 +11,7 @@ editor: visual
 Load the required R packages for data manipulation (`tidyverse`) and create the output directory (`results/CrossDataset_DEXSeq`).
 
 ```{r}
-library(tidyverse) 
+library("tidyverse") 
 
 comp_out_dir <- file.path("results", "CrossDataset_DEXSeq") 
 dir.create(comp_out_dir, recursive = TRUE, showWarnings = FALSE)
@@ -188,3 +188,31 @@ readr::write_csv(shared_diu_genes, file.path(comp_out_dir, "shared_DIU_genes_GSE
 ```
 
 Inspecting the 34 replicated DIU genes reveals that 2 genes (5.9%)—PTPRD (ENST00000537002) and COL8A1 (ENST00000652472)— are driven by the exact same lead isoform (same_lead_isoform = TRUE), while 14 of the 34 genes (41.2%) shift in the same direction (same_lfc_direction = TRUE) across both cohorts. In the remaining genes, distinct splice isoforms within the same locus carry the strongest signal across the PolyA and RiboZero libraries. Notably, this shared gene set—led by EEF1D, NCALD, IFT122, XIST, PTPRD, PIK3R1, CAMK2B, and MACF1 (the strongest hit in GSE67333, stat=78.07, padj=1.19×10\^−15)—is enriched for key regulators of synaptic plasticity (CAMK2B, PTPRD), neuronal calcium signaling and ion channels (NCALD, KCNMA1, CACNB3), cytoskeletal integrity (MACF1), cellular stress (HSPA5), and alternative splicing itself (DDX5), pointing to conserved isoform-level dysregulation in Alzheimer's disease.
+
+```{r}
+library(VennDiagram)
+library(grid)
+
+grid.newpage()
+venn_genes <- draw.pairwise.venn(
+  area1 = length(sig17_in_univ),
+  area2 = length(sig67_in_univ),
+  cross.area = n_both,
+  category = c("GSE173955 (PolyA)", "GSE67333 (RiboZero)"),
+  fill = c("#0072B2", "#D55E00"),
+  alpha = 0.5,
+  lty = "blank",
+  cex = 1.3,
+  cat.cex = 1.2,
+  cat.pos = c(-20, 20),
+  cat.dist = c(0.05, 0.05),
+  margin = 0.08
+)
+grid.draw(venn_genes)
+
+# Save PNG for the slide
+png(file.path(comp_out_dir, "cross_cohort_DIU_venn.png"), width = 6.5, height = 5, units = "in", res = 300)
+grid.newpage()
+grid.draw(venn_genes)
+dev.off()
+```

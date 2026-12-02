@@ -11,9 +11,9 @@ editor: visual
 Load the core R packages required for data wrangling (`tidyverse`), differential isoform usage testing (`DEXSeq`) and parallel computation (`BiocParallel`).
 
 ```{r}
-library(DEXSeq)
-library(tidyverse)
-library(BiocParallel)
+library("DEXSeq")
+library("tidyverse")
+library("BiocParallel")
 
 BPPARAM_GSE173955 <- MulticoreParam(workers = 4)
 out_dir_GSE173955 <- file.path("results", "DEXSeqGSE173955")
