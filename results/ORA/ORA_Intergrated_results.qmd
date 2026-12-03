@@ -1,0 +1,451 @@
+---
+title: "Cross_Dataset_ORA_Analysis.qmd"
+format: html
+editor: visual
+---
+
+## Aim
+
+The aim of this analysis is to identify biological processes that are overrepresented among genes showing consistent differential gene expression or differential isoform usage across both Alzheimer’s disease datasets.
+
+## **Load Libraries**
+
+```{r}
+# Loading libraries
+library(tidyverse)
+library(msigdbr)
+library(fgsea)
+
+# Setting the significance threshold
+alpha <- 0.05
+```
+
+## Cross Dataset DESeq2 ORA
+
+### Loading DESeq2 Integration Results
+
+```{r}
+# Load shared significant DESeq2 genes across both datasets
+shared_DESeq2 <- read.csv(
+  "results/CrossDataset_DESeq2/shared_DESeq2_genes_age_sex.csv"
+)
+
+# Inspect the integrated results
+dim(shared_DESeq2)
+colnames(shared_DESeq2)
+head(shared_DESeq2)
+```
+
+### Defining Target and Background
+
+```{r}
+# Defining the ORA Target
+# Define the ORA target as the genes shared between both DESeq2 analyses
+target_DESeq2 <- unique(shared_DESeq2$gene_id)
+
+# Check the number of target genes
+length(target_DESeq2)
+
+# Inspect the target genes
+target_DESeq2
+
+```
+
+```{r}
+# Defining the ORA Background
+# Load the DESeq2 result tables used in the cross-dataset integration
+deseq2_GSE173955 <- read.csv(
+  "results/DESeq2GSE173955_age_sex/DESeq2_age_sex_all_genes.csv"
+)
+
+deseq2_GSE67333 <- read.csv(
+  "results/DESeq2GSE67333/DESeq2_all_genes.csv"
+)
+
+# Define the background as genes tested in both datasets
+background_DESeq2 <- intersect(
+  deseq2_GSE173955$gene_id,
+  deseq2_GSE67333$gene_id
+)
+
+# Check the size of the ORA background
+length(background_DESeq2)
+```
+
+```{r}
+# Confirm that all target genes belong to the background universe
+all(target_DESeq2 %in% background_DESeq2)
+```
+
+## Preparing GO gene sets
+
+```{r}
+# Retrieve Gene Ontology Biological Process gene sets
+BP_df <- msigdbr(
+  species = "Homo sapiens",
+  category = "C5",
+  subcategory = "BP"
+)
+
+# Convert the msigdbr table into the list format required by fora()
+BP_list <- split(
+  x = BP_df$ensembl_gene,
+  f = BP_df$gs_name
+)
+
+# Retrieve Gene Ontology Molecular Function gene sets
+MF_df <- msigdbr(
+  species = "Homo sapiens",
+  category = "C5",
+  subcategory = "MF"
+)
+
+# Convert to a named list for fora()
+MF_list <- split(
+  x = MF_df$ensembl_gene,
+  f = MF_df$gs_name
+)
+
+# Retrieve Gene Ontology Cellular Component gene sets
+CC_df <- msigdbr(
+  species = "Homo sapiens",
+  category = "C5",
+  subcategory = "CC"
+)
+
+# Convert to a named list for fora()
+CC_list <- split(
+  x = CC_df$ensembl_gene,
+  f = CC_df$gs_name
+)
+```
+
+## Running GO Overrepresentation Analysis
+
+```{r}
+# Run ORA for Biological Process
+ora_BP_DESeq2 <- fora(
+  BP_list,
+  target_DESeq2,
+  background_DESeq2
+)
+
+# Run ORA for Molecular Function
+ora_MF_DESeq2 <- fora(
+  MF_list,
+  target_DESeq2,
+  background_DESeq2
+)
+
+# Run ORA for Cellular Component
+ora_CC_DESeq2 <- fora(
+  CC_list,
+  target_DESeq2,
+  background_DESeq2
+)
+```
+
+## Calculating Relative Enrichment
+
+```{r}
+# Function to calculate relative enrichment for each GO term
+compute_enrichment <- function(ora, n_genes, n_universe) {
+  
+  ora$relative_risk <- 
+    (ora$overlap / ora$size) /
+    (n_genes / n_universe)
+  
+  return(ora)
+}
+
+# Calculate relative enrichment for Biological Process
+ora_BP_DESeq2 <- compute_enrichment(
+  ora_BP_DESeq2,
+  length(target_DESeq2),
+  length(background_DESeq2)
+)
+
+# Calculate relative enrichment for Molecular Function
+ora_MF_DESeq2 <- compute_enrichment(
+  ora_MF_DESeq2,
+  length(target_DESeq2),
+  length(background_DESeq2)
+)
+
+# Calculate relative enrichment for Cellular Component
+ora_CC_DESeq2 <- compute_enrichment(
+  ora_CC_DESeq2,
+  length(target_DESeq2),
+  length(background_DESeq2)
+)
+```
+
+**Filtering Significant GO Terms**
+
+```{r}
+# Keep significant Biological Process terms
+sig_BP_DESeq2 <- ora_BP_DESeq2 |>
+  filter(padj < alpha) |>
+  arrange(padj, pval)
+
+# Keep significant Molecular Function terms
+sig_MF_DESeq2 <- ora_MF_DESeq2 |>
+  filter(padj < alpha) |>
+  arrange(padj, pval)
+
+# Keep significant Cellular Component terms
+sig_CC_DESeq2 <- ora_CC_DESeq2 |>
+  filter(padj < alpha) |>
+  arrange(padj, pval)
+
+# Count significant GO terms in each category
+nrow(sig_BP_DESeq2)
+nrow(sig_MF_DESeq2)
+nrow(sig_CC_DESeq2)
+```
+
+## Inspecting the strongest non-significant terms
+
+Although no GO terms were significantly enriched after FDR correction, the top-ranked terms were inspected to identify any recurring biological patterns among the two shared DESeq2 genes.
+
+```{r}
+# Inspect the top-ranked GO terms despite no significant enrichment
+head(ora_BP_DESeq2[order(ora_BP_DESeq2$padj, ora_BP_DESeq2$pval), ], 10)
+head(ora_MF_DESeq2[order(ora_MF_DESeq2$padj, ora_MF_DESeq2$pval), ], 10)
+head(ora_CC_DESeq2[order(ora_CC_DESeq2$padj, ora_CC_DESeq2$pval), ], 10)
+```
+
+```{r}
+ora_BP_DESeq2 |>
+  arrange(padj, pval) |>
+  dplyr::select(pathway, pval, padj, overlap, size, relative_risk) |>
+  head(10)
+```
+
+```{r}
+ora_MF_DESeq2 |>
+  arrange(padj, pval) |>
+  dplyr::select(pathway, pval, padj, overlap, size, relative_risk) |>
+  head(10)
+```
+
+```{r}
+ora_CC_DESeq2 |>
+  arrange(padj, pval) |>
+  dplyr::select(pathway, pval, padj, overlap, size, relative_risk) |>
+  head(10)
+```
+
+Results
+
+**BP**
+
+No Biological Process terms were significantly enriched after FDR correction (`padj < 0.05`).
+
+**MF**
+
+No Molecular Function terms were significantly enriched after FDR correction (`padj < 0.05`).
+
+**CC**
+
+No Cellular Component terms were significantly enriched after FDR correction (`padj < 0.05`).
+
+# Cross Dataset DEXseq ORA
+
+## Loading the integrated DEXSeq results
+
+```{r}
+# Load shared significant DEXSeq genes across both datasets
+shared_DEXSeq <- read.csv(
+  "results/CrossDataset_DEXSeq/shared_DIU_genes_GSE173955_GSE67333.csv"
+)
+
+# Inspect the integrated results
+dim(shared_DEXSeq)
+colnames(shared_DEXSeq)
+head(shared_DEXSeq)
+```
+
+## Defining the ORA Target
+
+```{r}
+# Define the ORA target as the genes shared between both DEXSeq analyses
+target_DEXSeq <- unique(shared_DEXSeq$gene_id)
+
+# Check the number of target genes
+length(target_DEXSeq)
+
+# Inspect the target genes
+target_DEXSeq
+```
+
+## Defining the ORA Background
+
+```{r}
+# Load all gene-level DEXSeq results from both datasets
+all_genes_173955 <- read.csv(
+  "results/DEXSeqGSE173955/DEXSeq_all_genes_GSE173955.csv"
+)
+
+all_genes_67333 <- read.csv(
+  "results/DEXSeqGSE67333/DEXSeq_all_genes_GSE67333.csv"
+)
+
+# Define the common tested gene universe
+background_DEXSeq <- intersect(
+  all_genes_173955$gene_id,
+  all_genes_67333$gene_id
+)
+
+# Check the size of the ORA background
+length(background_DEXSeq)
+```
+
+## Check that all targets are in the background
+
+```{r}
+all(target_DEXSeq %in% background_DEXSeq)
+```
+
+## Running GO ORA for DEXSeq
+
+```{r}
+# Run ORA for Biological Process
+ora_BP_DEXSeq <- fora(
+  BP_list,
+  target_DEXSeq,
+  background_DEXSeq
+)
+
+# Run ORA for Molecular Function
+ora_MF_DEXSeq <- fora(
+  MF_list,
+  target_DEXSeq,
+  background_DEXSeq
+)
+
+# Run ORA for Cellular Component
+ora_CC_DEXSeq <- fora(
+  CC_list,
+  target_DEXSeq,
+  background_DEXSeq
+)
+```
+
+## Calculating Relative Enrichment
+
+```{r}
+# Calculate relative enrichment for Biological Process
+ora_BP_DEXSeq <- compute_enrichment(
+  ora_BP_DEXSeq,
+  length(target_DEXSeq),
+  length(background_DEXSeq)
+)
+
+# Calculate relative enrichment for Molecular Function
+ora_MF_DEXSeq <- compute_enrichment(
+  ora_MF_DEXSeq,
+  length(target_DEXSeq),
+  length(background_DEXSeq)
+)
+
+# Calculate relative enrichment for Cellular Component
+ora_CC_DEXSeq <- compute_enrichment(
+  ora_CC_DEXSeq,
+  length(target_DEXSeq),
+  length(background_DEXSeq)
+)
+```
+
+## Identifying Significant GO Terms
+
+```{r}
+# Keep significant Biological Process terms
+sig_BP_DEXSeq <- ora_BP_DEXSeq |>
+  filter(padj < alpha) |>
+  arrange(padj, pval)
+
+# Keep significant Molecular Function terms
+sig_MF_DEXSeq <- ora_MF_DEXSeq |>
+  filter(padj < alpha) |>
+  arrange(padj, pval)
+
+# Keep significant Cellular Component terms
+sig_CC_DEXSeq <- ora_CC_DEXSeq |>
+  filter(padj < alpha) |>
+  arrange(padj, pval)
+
+# Count significant GO terms in each category
+nrow(sig_BP_DEXSeq)
+nrow(sig_MF_DEXSeq)
+nrow(sig_CC_DEXSeq)
+```
+
+## inspect top-ranked BP terms
+
+```{r}
+ora_BP_DEXSeq |>
+  arrange(padj, pval) |>
+  dplyr::select(pathway, pval, padj, overlap, size, relative_risk) |>
+  head(10)
+```
+
+```{r}
+ora_MF_DEXSeq |>
+  arrange(padj, pval) |>
+  dplyr::select(pathway, pval, padj, overlap, size, relative_risk) |>
+  head(10)
+```
+
+```{r}
+ora_CC_DEXSeq |>
+  arrange(padj, pval) |>
+  dplyr::select(pathway, pval, padj, overlap, size, relative_risk) |>
+  head(10)
+```
+
+## RESULTS
+
+### Conclusion
+
+No significantly enriched GO terms were identified after FDR correction for either the cross-dataset DESeq2 or DEXSeq gene sets. The DESeq2 analysis was based on only two shared significant genes, while the DEXSeq analysis included 34 shared genes. Although some GO terms showed relatively low raw p-values, none remained significant after multiple-testing correction. Therefore, the integrated analyses do not provide statistically supported evidence for specific enriched biological processes, molecular functions, or cellular components.
+
+## EXPORT RESULTS
+
+```{r}
+# Create a compact summary table
+integrated_ORA_summary <- tibble(
+  Analysis = c("DESeq2", "DEXSeq"),
+  Target_genes = c(
+    length(target_DESeq2),
+    length(target_DEXSeq)
+  ),
+  Background_genes = c(
+    length(background_DESeq2),
+    length(background_DEXSeq)
+  ),
+  Significant_BP = c(
+    nrow(sig_BP_DESeq2),
+    nrow(sig_BP_DEXSeq)
+  ),
+  Significant_MF = c(
+    nrow(sig_MF_DESeq2),
+    nrow(sig_MF_DEXSeq)
+  ),
+  Significant_CC = c(
+    nrow(sig_CC_DESeq2),
+    nrow(sig_CC_DEXSeq)
+  )
+)
+
+integrated_ORA_summary
+```
+
+```{r}
+# Save compact ORA summary
+write.csv(
+  integrated_ORA_summary,
+  "results/Integrated_ORA_summary.csv",
+  row.names = FALSE
+)
+```

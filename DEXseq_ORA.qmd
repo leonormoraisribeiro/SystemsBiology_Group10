@@ -4,7 +4,7 @@ format: html
 editor: visual
 ---
 
-## DEXSeq Gene Level GO Overrepresantation Analysis 
+## DEXSeq Gene Level GO Overrepresantation Analysis
 
 *\*\*This exploratory analysis investigates whether genes showing significant differential isoform usage are enriched for specific Gene Ontology categories.*
 
@@ -347,3 +347,205 @@ sig_CC_dex_173955
 -   The **Molecular Function** ORA identified one significant term related to ATP dependent protein binding. This suggests a possible link between differential isoform usage and protein interactions that require ATP.
 
 -   No significant **Cellular Component** terms were identified in GSE173955.
+
+7\) Visualisation
+
+**GSE67333**
+
+```{r}
+# Select terms for presentation
+plot_dex_67333 <- bind_rows(
+  sig_BP_dex_67333 %>%
+    slice_head(n = 5) %>%
+    mutate(GO_category = "BP"),
+
+  sig_CC_dex_67333 %>%
+    slice_head(n = 5) %>%
+    mutate(GO_category = "CC"),
+
+  sig_MF_dex_67333 %>%
+    slice_head(n = 3) %>%
+    mutate(GO_category = "MF")
+) %>%
+  mutate(
+    score = -log10(padj),
+
+    # Remove the GO collection prefix from pathway names
+    term = str_remove(pathway, "^GOBP_|^GOMF_|^GOCC_"),
+    term = str_replace_all(term, "_", " "),
+
+    # Set category order
+    GO_category = factor(
+      GO_category,
+      levels = c("BP", "CC", "MF")
+    )
+  )
+
+# Order terms by significance within the plot
+plot_dex_67333$term <- factor(
+  plot_dex_67333$term,
+  levels = rev(plot_dex_67333$term)
+)
+
+# Plot
+ggplot(
+  plot_dex_67333,
+  aes(x = score, y = term, fill = GO_category)
+) +
+  geom_col(width = 0.7) +
+  facet_grid(
+    GO_category ~ .,
+    scales = "free_y",
+    space = "free_y",
+    switch = "y"
+  ) +
+  scale_fill_manual(
+    values = c(
+      "BP" = "#2F5597",
+      "CC" = "#5B9BD5",
+      "MF" = "#ED7D31"
+    )
+  ) +
+  labs(
+    title = "GO-ORA – GSE67333 (DEXSeq)",
+    x = "-log10(FDR)",
+    y = "GO term"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    legend.position = "none",
+    strip.placement = "outside",
+    strip.background = element_blank(),
+    strip.text.y.left = element_text(face = "bold"),
+    panel.grid.major.y = element_blank(),
+    axis.text.y = element_text(size = 9),
+    plot.title = element_text(hjust = 0.5)
+  )
+```
+
+**GSE173955**
+
+```{r}
+# Combine all significant terms for presentation
+plot_dex_173955 <- bind_rows(
+  sig_BP_dex_173955 %>%
+    mutate(GO_category = "BP"),
+
+  sig_MF_dex_173955 %>%
+    mutate(GO_category = "MF")
+) %>%
+  mutate(
+    score = -log10(padj),
+
+    # Remove the GO collection prefix from pathway names
+    term = str_remove(pathway, "^GOBP_|^GOMF_|^GOCC_"),
+    term = str_replace_all(term, "_", " "),
+
+    # Set category order
+    GO_category = factor(
+      GO_category,
+      levels = c("BP", "MF")
+    )
+  )
+
+# Order terms by significance
+plot_dex_173955$term <- factor(
+  plot_dex_173955$term,
+  levels = rev(plot_dex_173955$term)
+)
+
+# Plot
+ggplot(
+  plot_dex_173955,
+  aes(x = score, y = term, fill = GO_category)
+) +
+  geom_col(width = 0.7) +
+  facet_grid(
+    GO_category ~ .,
+    scales = "free_y",
+    space = "free_y",
+    switch = "y"
+  ) +
+  scale_fill_manual(
+    values = c(
+      "BP" = "#2F5597",
+      "MF" = "#ED7D31"
+    )
+  ) +
+  labs(
+    title = "GO-ORA – GSE173955 (DEXSeq)",
+    x = "-log10(FDR)",
+    y = "GO term"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    legend.position = "none",
+    strip.placement = "outside",
+    strip.background = element_blank(),
+    strip.text.y.left = element_text(face = "bold"),
+    panel.grid.major.y = element_blank(),
+    axis.text.y = element_text(size = 9),
+    plot.title = element_text(hjust = 0.5)
+  )
+```
+
+Export results
+
+```{r}
+# Combine all GO categories for GSE67333
+all_ORA_dex_67333 <- bind_rows(
+  ora_BP_dex_67333 %>% mutate(GO_category = "BP"),
+  ora_MF_dex_67333 %>% mutate(GO_category = "MF"),
+  ora_CC_dex_67333 %>% mutate(GO_category = "CC")
+) %>%
+  mutate(
+    overlapGenes = sapply(overlapGenes, paste, collapse = ";")
+  )
+
+# Keep only significant results
+sig_ORA_dex_67333 <- all_ORA_dex_67333 %>%
+  filter(padj < alpha)
+
+# Save results
+write.csv(
+  all_ORA_dex_67333,
+  file.path(out_dir_ORA, "GSE67333_DEXSeq_GO_ORA_all_results.csv"),
+  row.names = FALSE
+)
+
+write.csv(
+  sig_ORA_dex_67333,
+  file.path(out_dir_ORA, "GSE67333_DEXSeq_GO_ORA_significant_results.csv"),
+  row.names = FALSE
+)
+```
+
+```{r}
+# Combine all GO categories for GSE173955
+all_ORA_dex_173955 <- bind_rows(
+  ora_BP_dex_173955 %>% mutate(GO_category = "BP"),
+  ora_MF_dex_173955 %>% mutate(GO_category = "MF"),
+  ora_CC_dex_173955 %>% mutate(GO_category = "CC")
+) %>%
+  mutate(
+    overlapGenes = sapply(overlapGenes, paste, collapse = ";")
+  )
+
+# Keep only significant results
+sig_ORA_dex_173955 <- all_ORA_dex_173955 %>%
+  filter(padj < alpha)
+
+# Save all results
+write.csv(
+  all_ORA_dex_173955,
+  file.path(out_dir_ORA, "GSE173955_DEXSeq_GO_ORA_all_results.csv"),
+  row.names = FALSE
+)
+
+# Save significant results
+write.csv(
+  sig_ORA_dex_173955,
+  file.path(out_dir_ORA, "GSE173955_DEXSeq_GO_ORA_significant_results.csv"),
+  row.names = FALSE
+)
+```
