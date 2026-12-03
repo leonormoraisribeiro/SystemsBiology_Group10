@@ -33,6 +33,8 @@ gene_counts_GSE67333 <- extractGeneCountMatrixFromIsoCounts(
 )
 ```
 
+Quality Control
+
 ```{r}
 dir.create("data/processed/GSE67333", recursive = TRUE, showWarnings = FALSE)
 
@@ -55,12 +57,168 @@ saveRDS(metadata_GSE67333, "data/processed/GSE67333/metadata_aligned.rds")
 ```
 
 ```{r}
+# number of samples in each condition
+table(metadata_GSE67333$condition)
+```
+
+```{r}
+# sex distribution by condition
+table(
+  metadata_GSE67333$condition,
+  metadata_GSE67333$sex
+)
+
+plotPCA(vsd_corrected_GSE67333, intgroup = "condition") +
+  ggtitle("PCA - GSE67333 with age and sex correction") +
+  theme_minimal(base_size = 12)
+```
+
+```{r}
+# age summary by condition
+metadata_GSE67333 |>
+  group_by(condition) |>
+  summarise(
+    n = n(),
+    mean_age = mean(age, na.rm = TRUE),
+    sd_age = sd(age, na.rm = TRUE),
+    min_age = min(age, na.rm = TRUE),
+    max_age = max(age, na.rm = TRUE)
+  )
+```
+
+```{r}
+# APOE genotype distribution
+table(metadata_GSE67333$apoe_genotype, useNA = "ifany")
+```
+
+```{r}
+# braak stage distribution
+table(metadata_GSE67333$braak_stage, useNA = "ifany")
+```
+
+```{r}
+metadata_df_GSE67333 <- as.data.frame(metadata_GSE67333)
+
+rownames(metadata_df_GSE67333) <- metadata_df_GSE67333$sample_id
+
+# check exact sample alignment
+stopifnot(
+  identical(
+    colnames(gene_counts_GSE67333),
+    rownames(metadata_df_GSE67333)
+  )
+)
+```
+
+```{r}
 # Load exact transcript-to-gene annotation used by the course function
 tx2gene_df_GSE67333 <- readr::read_rds(
   "/home/projects/22140/exam_data/Homo_sapiens.GRCh38.107.chr_patch_hapl_scaff_tx_info.Rds"
 ) |> 
   dplyr::select(transcript_id, gene_id) |> 
   dplyr::distinct(transcript_id, .keep_all = TRUE)
+```
+
+Library sizes
+
+```{r}
+
+# calc total counts per sample
+library_sizes_GSE67333 <- colSums(gene_counts_GSE67333)
+
+# combine library sizes with metadata
+library_size_data_GSE67333 <- data.frame(
+  sample_id = names(library_sizes_GSE67333),
+  library_size = as.numeric(library_sizes_GSE67333)
+) |>
+  left_join(metadata_GSE67333, by = "sample_id")
+
+# plot library sizes
+ggplot(
+  library_size_data_GSE67333,
+  aes(
+    x = reorder(sample_id, library_size),
+    y = library_size,
+    fill = condition
+  )
+) +
+  geom_col() +
+  coord_flip() +
+  labs(
+    title = "Library sizes - GSE67333",
+    x = "Sample",
+    y = "Total gene counts",
+    fill = "Condition"
+  ) +
+  theme_minimal()
+
+```
+
+Zero count proportions
+
+```{r}
+
+# calc % of genes with zero counts
+zero_percent_GSE67333 <- colMeans(
+  gene_counts_GSE67333 == 0
+) * 100
+
+# combine with metadata
+zero_data_GSE67333 <- data.frame(
+  sample_id = names(zero_percent_GSE67333),
+  zero_percent = as.numeric(zero_percent_GSE67333)
+) |>
+  left_join(metadata_GSE67333, by = "sample_id")
+
+# plot zero count %
+ggplot(
+  zero_data_GSE67333,
+  aes(
+    x = reorder(sample_id, zero_percent),
+    y = zero_percent,
+    fill = condition
+  )
+) +
+  geom_col() +
+  coord_flip() +
+  labs(
+    title = "Zero-count proportions - GSE67333",
+    x = "Sample",
+    y = "Genes with zero counts (%)",
+    fill = "Condition"
+  ) +
+  theme_minimal()
+```
+
+Expression distribution
+
+```{r}
+# create edgeR object
+dge_GSE67333 <- edgeR::DGEList(
+  counts = gene_counts_GSE67333
+)
+
+# TMM normalization 
+dge_GSE67333 <- edgeR::calcNormFactors(
+  dge_GSE67333,
+  method = "TMM"
+)
+
+# logCPM
+logCPM_GSE67333 <- edgeR::cpm(
+  dge_GSE67333,
+  log = TRUE,
+  prior.count = 2
+)
+
+# compare expression distributions
+boxplot(
+  logCPM_GSE67333,
+  las = 2,
+  outline = FALSE,
+  main = "Expression distributions - GSE67333",
+  ylab = "log2 counts per million"
+)
 ```
 
 ```{r}
@@ -111,4 +269,30 @@ assay(vsd_corrected_GSE67333) <- limma::removeBatchEffect(
 plotPCA(vsd_corrected_GSE67333, intgroup = "condition") +
   ggtitle("PCA - GSE67333 with age and sex correction") +
   theme_minimal(base_size = 12)
+```
+
+```{r}
+
+# sample correlation heatmap
+pheatmap::pheatmap(
+  sample_cor_GSE67333,
+  main = "Sample correlation - GSE67333",
+  annotation_col = data.frame(
+    Condition = metadata_GSE67333$condition,
+    Sex = metadata_GSE67333$sex,
+    row.names = metadata_GSE67333$sample_id
+  ),
+  annotation_row = data.frame(
+    Condition = metadata_GSE67333$condition,
+    Sex = metadata_GSE67333$sex,
+    row.names = metadata_GSE67333$sample_id
+  ),
+  show_rownames = FALSE,
+  show_colnames = FALSE,
+  border_color = NA,
+  fontsize = 10,
+  clustering_distance_rows = "correlation",
+  clustering_distance_cols = "correlation"
+)
+
 ```
