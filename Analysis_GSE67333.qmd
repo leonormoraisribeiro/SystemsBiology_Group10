@@ -67,6 +67,10 @@ table(
   metadata_GSE67333$condition,
   metadata_GSE67333$sex
 )
+
+plotPCA(vsd_corrected_GSE67333, intgroup = "condition") +
+  ggtitle("PCA - GSE67333 with age and sex correction") +
+  theme_minimal(base_size = 12)
 ```
 
 ```{r}

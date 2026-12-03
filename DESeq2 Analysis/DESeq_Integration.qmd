@@ -1,0 +1,197 @@
+---
+title: "DESeq_Integration"
+format: html
+editor: visual
+---
+
+## DESeq Integration
+
+### Loading Libraries and Data
+
+```{r}
+# Loading libraries
+library(tidyverse)
+
+# Loading age-and-sex-adjusted DESeq2 results
+deseq2Results_GSE173955 <- read.csv(
+  "../results/DESeq2GSE173955_age_sex/DESeq2_age_sex_all_genes.csv")
+deseq2Results_GSE67333 <- read.csv(
+  "../results/DESeq2GSE67333_age_sex/DESeq2_age_sex_all_genes.csv")
+
+# Loading unadjusted DESeq2 results
+deseq2Results_GSE173955_unadjusted <- read.csv(
+  "../results/DESeq2GSE173955/DESeq2_all_genes.csv")
+deseq2Results_GSE67333_unadjusted <- read.csv(
+  "../results/DESeq2GSE67333/DESeq2_all_genes.csv")
+```
+
+### For Analysis with Confounders
+
+Integration
+
+```{r}
+# Preparing DESeq2 results
+deseq_173955 <- deseq2Results_GSE173955 |>
+  mutate(
+    gene_id,
+    deseq_173955_padj = padj,
+    deseq_173955_sig = !is.na(padj) & padj < 0.05
+  )
+
+deseq_67333 <- deseq2Results_GSE67333 |>
+  mutate(
+    gene_id,
+    deseq_67333_padj = padj,
+    deseq_67333_sig = !is.na(padj) & padj < 0.05
+  )
+
+# Gene universe = genes present in both analyses
+univ <- intersect(deseq_173955$gene_id, deseq_67333$gene_id)
+
+# Joining both datasets
+both <- deseq_173955 %>%
+  filter(gene_id %in% univ) %>%
+  mutate(gene_id, deseq_173955_sig) %>%
+  inner_join(deseq_67333 %>%
+               filter(gene_id %in% univ) %>%
+               mutate(gene_id, deseq_67333_sig), by = "gene_id")
+  
+# Contingency table
+contig_tab <- table(
+  GSE173955 = both$deseq_173955_sig,
+  GSE67333 = both$deseq_67333_sig
+)
+
+contig_tab
+
+# Fisher's exact test
+ft <- fisher.test(contig_tab, alternative = "greater")
+ft
+```
+
+Identify common genes
+
+```{r}
+# Identifying genes significant in both datasets
+shared_genes <- both |>
+  filter(deseq_173955_sig & deseq_67333_sig) |>
+  mutate(
+    same_lfc_direction = sign(log2FoldChange.x) ==
+                         sign(log2FoldChange.y)
+  )
+
+# Displaying shared genes
+shared_genes |>
+  select(
+    gene_id,
+    log2FoldChange.x,
+    log2FoldChange.y,
+    deseq_173955_padj,
+    deseq_67333_padj,
+    same_lfc_direction
+  )
+```
+
+Saving results
+
+```{r}
+# Saving shared significant genes
+out_dir <- file.path("../results", "CrossDataset_DESeq2")
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+write.csv(
+  shared_genes,
+  file.path(out_dir, "shared_DESeq2_genes_age_sex.csv"),
+  row.names = FALSE
+)
+```
+
+### For Analysis without Confounders
+
+Integration
+
+```{r}
+# Preparing unadjusted DESeq2 results
+# Preparing unadjusted DESeq2 results
+deseq_173955_unadjusted <- deseq2Results_GSE173955_unadjusted |>
+  mutate(
+    gene_id,
+    deseq_173955_padj_unadjusted = padj,
+    deseq_173955_sig = !is.na(padj) & padj < 0.05
+  )
+
+deseq_67333_unadjusted <- deseq2Results_GSE67333_unadjusted |>
+  mutate(
+    gene_id,
+    deseq_67333_padj_unadjusted = padj,
+    deseq_67333_sig = !is.na(padj) & padj < 0.05
+  )
+
+# Gene universe = genes present in both analyses
+univ_unadjusted <- intersect(
+  deseq_173955_unadjusted$gene_id,
+  deseq_67333_unadjusted$gene_id
+)
+
+# Joining both datasets
+both_unadjusted <- deseq_173955_unadjusted |>
+  filter(gene_id %in% univ_unadjusted) |>
+  inner_join(
+    deseq_67333_unadjusted |>
+      filter(gene_id %in% univ_unadjusted),
+    by = "gene_id"
+  )
+
+# Contingency table
+contig_tab_unadjusted <- table(
+  GSE173955 = both_unadjusted$deseq_173955_sig,
+  GSE67333 = both_unadjusted$deseq_67333_sig
+)
+
+contig_tab_unadjusted
+
+# Fisher's exact test
+ft_unadjusted <- fisher.test(
+  contig_tab_unadjusted,
+  alternative = "greater"
+)
+
+ft_unadjusted
+```
+
+Identify Common Genes
+
+```{r}
+# Identifying genes significant in both datasets
+shared_genes_unadjusted <- both_unadjusted |>
+  filter(deseq_173955_sig & deseq_67333_sig) |>
+  mutate(
+    same_lfc_direction = sign(log2FoldChange.x) ==
+                         sign(log2FoldChange.y)
+  )
+
+# Displaying shared genes
+shared_genes_unadjusted |>
+  select(
+    gene_id,
+    log2FoldChange.x,
+    log2FoldChange.y,
+    deseq_173955_padj_unadjusted,
+    deseq_67333_padj_unadjusted,
+    same_lfc_direction
+  )
+```
+
+Saving Results
+
+```{r}
+# Saving shared significant genes
+out_dir <- file.path("../results", "CrossDataset_DESeq2")
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+write.csv(
+  shared_genes_unadjusted,
+  file.path(out_dir, "shared_DESeq2_genes_unadjusted.csv"),
+  row.names = FALSE
+)
+```
